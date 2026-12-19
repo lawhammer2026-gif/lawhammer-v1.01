@@ -1,0 +1,203 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --lh-obsidian: #111318;
+    --lh-gold: #B89A62;
+    --lh-ivory: #F7F5F0;
+    --lh-slate: #292D33;
+    --lh-stone: #E8E6E1;
+  }
+
+  html {
+    scroll-behavior: smooth;
+    background-color: #F7F5F0;
+    color: #111318;
+    overflow-x: hidden;
+  }
+
+  html[dir="rtl"] {
+    direction: rtl;
+    font-family: 'IBM Plex Sans Arabic', system-ui, -apple-system, sans-serif;
+  }
+
+  html[dir="ltr"] {
+    direction: ltr;
+    font-family: 'Inter', 'IBM Plex Sans Arabic', system-ui, -apple-system, sans-serif;
+  }
+
+  body {
+    min-height: 100dvh;
+    overflow-x: hidden;
+    text-rendering: optimizeLegibility;
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: 'Alexandria', 'IBM Plex Sans Arabic', sans-serif;
+    text-wrap: balance;
+  }
+
+  html[dir="ltr"] h1,
+  html[dir="ltr"] h2,
+  html[dir="ltr"] h3,
+  html[dir="ltr"] .font-display {
+    font-family: 'Inter', 'Cormorant Garamond', system-ui, sans-serif;
+  }
+
+  .font-mono-num {
+    font-family: 'JetBrains Mono', monospace;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Safe area helpers for mobile app-like experience */
+.pb-safe {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}
+
+.pt-safe {
+  padding-top: env(safe-area-inset-top);
+}
+
+.min-h-dvh-hero {
+  min-height: calc(100dvh - 72px);
+}
+
+/* Custom hairline architectural rule */
+.gold-hairline {
+  background: linear-gradient(90deg, transparent, rgba(184, 154, 98, 0.55), transparent);
+  height: 1px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .lh-custom-cursor-active,
+  .lh-custom-cursor-active * {
+    cursor: none !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Official A4 Letterhead & Multi-Page Financial Printing Rules */
+@page {
+  size: A4 portrait;
+  margin: 0;
+}
+
+@page lh-a4-landscape {
+  size: A4 landscape;
+  margin: 0;
+}
+
+@page lh-a5-landscape {
+  size: 210mm 148mm;
+  margin: 0;
+}
+
+@media print {
+  html,
+  body {
+    background: #FFFFFF !important;
+    color: #111318 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  .lh-no-print,
+  header,
+  nav,
+  aside,
+  footer {
+    display: none !important;
+  }
+
+  body * {
+    visibility: hidden;
+  }
+
+  #lh-print-sheet,
+  #lh-print-sheet * {
+    visibility: visible !important;
+  }
+
+  #lh-print-sheet {
+    position: absolute !important;
+    inset-inline-start: 0 !important;
+    top: 0 !important;
+    width: 210mm !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: none !important;
+    box-shadow: none !important;
+    background: #FFFFFF !important;
+    overflow: visible !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  #lh-print-sheet .lh-a4-page {
+    position: relative !important;
+    width: 210mm !important;
+    height: 297mm !important;
+    min-height: 297mm !important;
+    max-height: 297mm !important;
+    margin: 0 !important;
+    border: none !important;
+    box-shadow: none !important;
+    overflow: hidden !important;
+    break-after: page;
+    page-break-after: always;
+    background: #FFFFFF !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  #lh-print-sheet .lh-a4-page:last-child {
+    break-after: auto;
+    page-break-after: auto;
+  }
+
+  #lh-print-sheet.lh-page-landscape {
+    page: lh-a4-landscape;
+    width: 297mm !important;
+  }
+
+  #lh-print-sheet.lh-page-landscape .lh-a4-page {
+    width: 297mm !important;
+    height: 210mm !important;
+    min-height: 210mm !important;
+    max-height: 210mm !important;
+  }
+
+  #lh-print-sheet.lh-receipt-voucher-sheet {
+    page: lh-a5-landscape;
+    width: 210mm !important;
+    height: 148mm !important;
+    min-height: 148mm !important;
+    max-height: 148mm !important;
+    overflow: hidden !important;
+  }
+
+  #lh-print-sheet thead {
+    display: table-header-group;
+  }
+
+  #lh-print-sheet tr,
+  #lh-print-sheet .break-inside-avoid {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+}

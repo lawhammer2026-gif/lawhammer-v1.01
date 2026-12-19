@@ -1,0 +1,7 @@
+User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /team-portal
+Disallow: /api/
+
+Sitemap: https://lawhammer.legal/sitemap.xml

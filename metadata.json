@@ -1,0 +1,6 @@
+{
+  "name": "LAW HAMMER – مطرقة القانون للمحاماة والاستشارات القانونية",
+  "description": "منصة مطرقة القانون للمحاماة والاستشارات القانونية في جمهورية العراق – استشارات قانونية متكاملة، تمثيل الشركات، مكتبة قانونية رقمية، وحجز الاستشارات.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

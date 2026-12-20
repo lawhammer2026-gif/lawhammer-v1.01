@@ -138,7 +138,7 @@ export const UI_STRINGS: Record<Locale, UiStrings> = {
     firmName: 'مطرقة القانون للمحاماة والاستشارات القانونية',
     firmSubtitle: 'LAW HAMMER – LEGAL & CONSULTANCY',
     firmShort: 'مطرقة القانون',
-    coverageBadge: 'جمهورية العراق (باستثناء إقليم كوردستان)',
+    coverageBadge: 'جمهورية العراق',
     langToggleLabel: 'English',
     langToggleAria: 'Switch language to English',
     nav: {
@@ -178,7 +178,7 @@ export const UI_STRINGS: Record<Locale, UiStrings> = {
     },
     footer: {
       tagline:
-        'نقدم حلولاً قانونية متكاملة للأفراد والشركات داخل جمهورية العراق باستثناء إقليم كوردستان، وفق أعلى معايير السرية المهنية والدقة القانونية.',
+        'نقدم حلولاً قانونية متكاملة للأفراد والشركات داخل جمهورية العراق، وفق أعلى معايير السرية المهنية والدقة القانونية.',
       pagesHeading: 'الصفحات',
       servicesHeading: 'الخدمات والمكتبة',
       contactHeading: 'التواصل والبوابة',
@@ -217,7 +217,7 @@ export const UI_STRINGS: Record<Locale, UiStrings> = {
       methodologyTitle: 'منهجية العمل والقيم',
       methodologyBody: 'دراسة مسبقة للمواقف القانونية، صياغة وقائية، سرية مطلقة، والتزام مهني مستمر تجاه الموكلين.',
       jurisdictionTitle: 'النطاق الجغرافي',
-      jurisdictionBody: 'نطاق تقديم الخدمات القانونية والتمثيل القضائي والحكومي داخل جمهورية العراق باستثناء إقليم كوردستان.',
+      jurisdictionBody: 'نطاق تقديم الخدمات القانونية والتمثيل القضائي والحكومي داخل جمهورية العراق.',
       servicesKicker: 'نطاق الاختصاص',
       servicesTitle: 'خدماتنا القانونية',
       viewAllServices: 'عرض جميع الخدمات والتفاصيل',
@@ -283,7 +283,7 @@ export const UI_STRINGS: Record<Locale, UiStrings> = {
     firmName: 'LAW HAMMER – Legal Advocacy & Consultancy',
     firmSubtitle: 'مطرقة القانون للمحاماة والاستشارات القانونية',
     firmShort: 'LAW HAMMER',
-    coverageBadge: 'Republic of Iraq (excluding the Kurdistan Region)',
+    coverageBadge: 'Republic of Iraq',
     langToggleLabel: 'العربية',
     langToggleAria: 'التبديل إلى اللغة العربية',
     nav: {
@@ -323,7 +323,7 @@ export const UI_STRINGS: Record<Locale, UiStrings> = {
     },
     footer: {
       tagline:
-        'Delivering integrated legal counsel, corporate representation, and litigation advocacy for businesses and individuals across the Republic of Iraq (excluding the Kurdistan Region), governed by strict professional confidentiality.',
+        'Delivering integrated legal counsel, corporate representation, and litigation advocacy for businesses and individuals across the Republic of Iraq, governed by strict professional confidentiality.',
       pagesHeading: 'Firm',
       servicesHeading: 'Practice & Knowledge',
       contactHeading: 'Contact & Access',
@@ -364,7 +364,7 @@ export const UI_STRINGS: Record<Locale, UiStrings> = {
         'Rigorous pre-action legal assessment, preventive contract structuring, uncompromising client confidentiality, and continuous representation.',
       jurisdictionTitle: 'Jurisdictional Scope',
       jurisdictionBody:
-        'Practicing across courts, ministries, and regulatory directorates within the Republic of Iraq (excluding the Kurdistan Region).',
+        'Practicing across courts, ministries, and regulatory directorates within the Republic of Iraq.',
       servicesKicker: 'Practice Areas',
       servicesTitle: 'Our Legal Services',
       viewAllServices: 'View All Practice Areas',

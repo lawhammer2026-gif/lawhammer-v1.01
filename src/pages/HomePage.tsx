@@ -31,7 +31,7 @@ export const HomePage: React.FC = () => {
   const heroBody =
     pickLocalized(locale, heroSec?.body_ar, heroSec?.body_en, heroSec?.en_published) ||
     (isEn
-      ? 'Integrated legal advisory and representation for corporations and individuals in the Republic of Iraq (excluding the Kurdistan Region), combining legislative depth with practical commercial insight.'
+      ? 'Integrated legal advisory and representation for corporations and individuals in the Republic of Iraq, combining legislative depth with practical commercial insight.'
       : 'نقدم حلولاً قانونية متكاملة للأفراد والشركات، من خلال فريق متخصص يجمع بين الخبرة القانونية والفهم العملي لطبيعة الأعمال، بما يعزز الحماية القانونية ويحد من المخاطر ويدعم استدامة النشاط.');
 
   const coverageText = isEn

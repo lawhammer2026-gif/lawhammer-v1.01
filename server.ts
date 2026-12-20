@@ -17,6 +17,12 @@ import documentsRoutes from './server/routes/documentsRoutes';
 import accountingRoutes from './server/routes/accountingRoutes';
 import disbursementTableRoutes from './server/routes/disbursementTableRoutes';
 import vouchersRoutes from './server/routes/vouchersRoutes';
+import seoRoutes, {
+  generateRobotsTxt,
+  generateSitemapXml,
+  getEffectiveSiteUrl,
+  injectSeoIntoHtml,
+} from './server/routes/seoRoutes';
 
 const PORT = Number(process.env.PORT) || 3000;
 const isProd = process.env.NODE_ENV === 'production';
@@ -37,12 +43,12 @@ async function startServer() {
       contentSecurityPolicy: {
         directives: {
           defaultSrc: ["'self'"],
-          scriptSrc: ["'self'", "'unsafe-inline'", "'unsafe-eval'"],
+          scriptSrc: ["'self'", "'unsafe-inline'", "'unsafe-eval'", 'https://www.googletagmanager.com'],
           styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
           fontSrc: ["'self'", 'https://fonts.gstatic.com', 'data:'],
-          imgSrc: ["'self'", 'data:', 'blob:', 'https:'],
+          imgSrc: ["'self'", 'data:', 'blob:', 'https:', 'https://www.google-analytics.com'],
           mediaSrc: ["'self'", 'blob:', 'https:'],
-          connectSrc: ["'self'", 'https:', 'ws:', 'wss:'],
+          connectSrc: ["'self'", 'https:', 'ws:', 'wss:', 'https://www.google-analytics.com', 'https://region1.google-analytics.com'],
           frameAncestors: ["'self'", 'https://*.google.com', 'https://aistudio.google.com', 'https://*.run.app'],
         },
       },
@@ -85,83 +91,101 @@ async function startServer() {
     res.json({ status: 'ok', service: 'law-hammer-platform' });
   });
 
-  // Bilingual Dynamic XML Sitemap with hreflang alternates for SEO
+  // Optional gated HTTPS & canonical host redirect (production only when explicitly enabled)
+  if (isProd && process.env.FORCE_CANONICAL_REDIRECT === 'true' && process.env.APP_URL) {
+    try {
+      const target = new URL(process.env.APP_URL);
+      const targetHost = target.host.toLowerCase();
+      app.use((req, res, next) => {
+        if (req.path === '/api/health') return next();
+        const incomingHost = (req.get('host') || '').toLowerCase();
+        const isHttp = req.protocol !== 'https' && req.get('x-forwarded-proto') !== 'https';
+        if (isHttp || (incomingHost && incomingHost !== targetHost)) {
+          return res.redirect(301, `${target.origin}${req.originalUrl}`);
+        }
+        next();
+      });
+    } catch {
+      // Ignore malformed APP_URL
+    }
+  }
+
+  // Bilingual Dynamic XML Sitemap with hreflang alternates, lastmod, and noindex awareness
   app.get('/sitemap.xml', (req, res) => {
-    const baseUrl = (process.env.APP_URL || `${req.protocol}://${req.get('host')}`).replace(/\/$/, '');
-    const staticPaths = [
-      '/',
-      '/about',
-      '/services',
-      '/team',
-      '/director',
-      '/achievements',
-      '/cases',
-      '/library',
-      '/research',
-      '/articles',
-      '/reports',
-      '/consultation',
-      '/book',
-      '/track',
-      '/contact',
-      '/privacy',
-    ];
-    const services = db
-      .prepare('SELECT slug, en_published FROM services WHERE is_published = 1 AND deleted_at IS NULL')
-      .all() as Array<{ slug: string; en_published: number }>;
-    const team = db
-      .prepare('SELECT slug, en_published FROM team_members WHERE is_published = 1 AND deleted_at IS NULL')
-      .all() as Array<{ slug: string; en_published: number }>;
+    const baseUrl = getEffectiveSiteUrl(req.protocol, req.get('host'));
+    res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.send(generateSitemapXml(baseUrl));
+  });
 
-    const entries: string[] = [];
-    const appendBilingualEntry = (relPath: string, includeEn: boolean) => {
-      const suffix = relPath === '/' ? '' : relPath;
-      const arUrl = `${baseUrl}/ar${suffix}`;
-      const enUrl = `${baseUrl}/en${suffix}`;
-      const alternates = [
-        `    <xhtml:link rel="alternate" hreflang="ar" href="${arUrl}" />`,
-        ...(includeEn ? [`    <xhtml:link rel="alternate" hreflang="en" href="${enUrl}" />`] : []),
-        `    <xhtml:link rel="alternate" hreflang="x-default" href="${arUrl}" />`,
-      ].join('\n');
-
-      entries.push(`  <url>\n    <loc>${arUrl}</loc>\n${alternates}\n    <changefreq>weekly</changefreq>\n  </url>`);
-      if (includeEn) {
-        entries.push(`  <url>\n    <loc>${enUrl}</loc>\n${alternates}\n    <changefreq>weekly</changefreq>\n  </url>`);
-      }
-    };
-
-    staticPaths.forEach((p) => appendBilingualEntry(p, true));
-    services.forEach((s) => appendBilingualEntry(`/services/${s.slug}`, s.en_published === 1));
-    team.forEach((m) => appendBilingualEntry(`/team/${m.slug}`, m.en_published === 1));
-
-    const xml = `<?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
-${entries.join('\n')}
-</urlset>`;
-    res.setHeader('Content-Type', 'application/xml');
-    res.send(xml);
+  // Dynamic robots.txt synchronized with APP_URL and private portal disallow rules
+  app.get('/robots.txt', (req, res) => {
+    const baseUrl = getEffectiveSiteUrl(req.protocol, req.get('host'));
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.send(generateRobotsTxt(baseUrl));
   });
 
   // Mount API routes
   app.use('/api/auth', authRoutes);
   app.use('/api/public', publicRoutes);
+  app.use('/api/admin/seo-settings', seoRoutes);
   app.use('/api/admin/documents', documentsRoutes);
   app.use('/api/admin/accounting', accountingRoutes);
   app.use('/api/admin/disbursement-tables', disbursementTableRoutes);
   app.use('/api/admin/vouchers', vouchersRoutes);
   app.use('/api/admin', adminRoutes);
 
+  const isHtmlRouteCandidate = (reqPath: string) => {
+    if (
+      reqPath.startsWith('/api/') ||
+      reqPath.startsWith('/assets/') ||
+      reqPath.startsWith('/media/') ||
+      reqPath.startsWith('/uploads/') ||
+      reqPath.startsWith('/@') ||
+      reqPath.startsWith('/src/') ||
+      reqPath.startsWith('/node_modules/')
+    ) {
+      return false;
+    }
+    const lastSeg = reqPath.split('/').pop() || '';
+    if (lastSeg.includes('.')) return false;
+    return true;
+  };
+
   if (!isProd) {
     const vite = await createViteServer({
       server: { middlewareMode: true },
-      appType: 'spa',
+      appType: 'custom',
     });
     app.use(vite.middlewares);
+
+    // Dev-mode SSR head injection for HTML page routes & real 404 status testing
+    app.get('*', async (req, res, next) => {
+      if (!isHtmlRouteCandidate(req.path)) return next();
+      try {
+        const indexPath = path.resolve(process.cwd(), 'index.html');
+        const rawTemplate = fs.readFileSync(indexPath, 'utf-8');
+        const transformed = await vite.transformIndexHtml(req.originalUrl, rawTemplate);
+        const baseUrl = getEffectiveSiteUrl(req.protocol, req.get('host'));
+        const { html, httpStatus } = injectSeoIntoHtml(transformed, req.path, baseUrl);
+        res.status(httpStatus).setHeader('Content-Type', 'text/html; charset=utf-8').end(html);
+      } catch (err) {
+        next(err);
+      }
+    });
   } else {
     const distDir = path.resolve(process.cwd(), 'dist');
-    app.use(express.static(distDir, { maxAge: '1d' }));
-    app.get('*', (_req, res) => {
-      res.sendFile(path.join(distDir, 'index.html'));
+    app.use(express.static(distDir, { maxAge: '1d', index: false }));
+    app.get('*', (req, res) => {
+      if (!isHtmlRouteCandidate(req.path)) {
+        return res.status(404).type('text/plain').send('Not Found');
+      }
+      const indexPath = path.join(distDir, 'index.html');
+      const rawHtml = fs.readFileSync(indexPath, 'utf-8');
+      const baseUrl = getEffectiveSiteUrl(req.protocol, req.get('host'));
+      const { html, httpStatus } = injectSeoIntoHtml(rawHtml, req.path, baseUrl);
+      res.status(httpStatus).setHeader('Content-Type', 'text/html; charset=utf-8').send(html);
     });
   }
 

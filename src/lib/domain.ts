@@ -583,7 +583,7 @@ export const CORE_SERVICES_V2: CoreServiceSeed[] = [
     short_description: 'تقديم المشورة القانونية المتخصصة للشركات والأفراد ودراسة المواقف القانونية لتفادي المخاطر والنزاعات.',
     short_description_en: 'Institutional legal advisory for corporations and individuals, providing rigorous legal assessments to mitigate regulatory and commercial risk.',
     detailed_description: 'تغطي خدمة الاستشارات القانونية في مطرقة القانون دراسة الوقائع والمستندات وتقديم الرأي القانوني المحكم للشركات والأفراد بشأن القوانين والأنظمة والتعليمات النافذة داخل جمهورية العراق.',
-    detailed_description_en: 'Our Legal Consultations practice examines factual records, contractual commitments, and statutory frameworks under Iraqi law (excluding the Kurdistan Region) to deliver clear, actionable written and verbal legal opinions.',
+    detailed_description_en: 'Our Legal Consultations practice examines factual records, contractual commitments, and statutory frameworks under Iraqi law to deliver clear, actionable written and verbal legal opinions.',
     legal_specialty: 'الاستشارات القانونية للشركات',
     legal_specialty_en: 'Corporate Legal Advisory',
     icon_name: 'Scale',

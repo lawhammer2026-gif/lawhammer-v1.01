@@ -998,7 +998,7 @@ function seedInitialData(): void {
       'about',
       'من نحن ومنهجيتنا المؤسسية',
       'ثقة، دقة، وحماية قانونية شاملة',
-      'مطرقة القانون شركة محاماة واستشارات قانونية متخصصة تقدم خدماتها للأفراد والشركات داخل جمهورية العراق باستثناء إقليم كوردستان، وفق منهجية تقوم على الوقاية القانونية، والدراسة الدقيقة للمواقف القانونية، والالتزام الصارم بالسرية المهنية.',
+      'مطرقة القانون شركة محاماة واستشارات قانونية متخصصة تقدم خدماتها للأفراد والشركات داخل جمهورية العراق، وفق منهجية تقوم على الوقاية القانونية، والدراسة الدقيقة للمواقف القانونية، والالتزام الصارم بالسرية المهنية.',
       '/src/assets/images/hero_legal_architecture_1797545818756.jpg',
       '',
       '',
@@ -1006,7 +1006,7 @@ function seedInitialData(): void {
       JSON.stringify({
         vision: 'أن نكون المرجع القانوني المؤسسي الأكثر موثوقية للشركات والأفراد في حماية مصالحهم وتحصين أعمالهم من المخاطر.',
         mission: 'تقديم استشارات وتمثيل قانوني دقيق وعملي يجمع بين العمق التشريعي والفهم التجاري لمتطلبات العمل.',
-        coverage: 'جمهورية العراق (باستثناء إقليم كوردستان)',
+        coverage: 'جمهورية العراق',
       }),
       2,
       now,
@@ -1040,8 +1040,8 @@ function seedInitialData(): void {
         domain: 'https://lawhammer.legal',
         email: 'lawhammer2026@gmail.com',
         phone: '',
-        address: 'بغداد — جمهورية العراق',
-        coverageNote: 'نطاق تقديم الخدمات داخل جمهورية العراق باستثناء إقليم كوردستان',
+        address: 'بغداد، الحارثية، شارع الزيتون، خلف مديرية تحقيقات بغداد',
+        coverageNote: 'نطاق تقديم الخدمات داخل جمهورية العراق',
         socialLinks: { linkedin: '', x: '', facebook: '', instagram: '' },
         abrazCredit: 'Digital Platform Developed in Collaboration with ABRAZ',
         abrazUrl: 'https://iraqabraz.com',
@@ -1497,7 +1497,7 @@ function seedBilingualData(): void {
     `).run(
       'We Protect Your Legal Interests and Build the Stability of Your Business.',
       'LAW HAMMER — LEGAL & CONSULTANCY',
-      'Integrated legal advisory and representation for corporations and individuals in the Republic of Iraq (excluding the Kurdistan Region), combining legislative depth with practical commercial insight to mitigate risk and support continuity.',
+      'Integrated legal advisory and representation for corporations and individuals in the Republic of Iraq, combining legislative depth with practical commercial insight to mitigate risk and support continuity.',
       JSON.stringify({ primaryCta: 'Submit Legal Service Request', secondaryCta: 'Explore Practice Areas' }),
       computeSourceHash([heroSec.title_ar, heroSec.subtitle_ar, heroSec.body_ar]),
       heroSec.id
@@ -1514,11 +1514,11 @@ function seedBilingualData(): void {
     `).run(
       'About Our Firm & Institutional Methodology',
       'Precision, Integrity & Comprehensive Legal Protection',
-      'Law Hammer is a specialized Iraqi law and legal consultancy firm serving corporations and individuals across the Republic of Iraq (excluding the Kurdistan Region) through preventive legal structuring, rigorous case assessment, and strict professional confidentiality.',
+      'Law Hammer is a specialized Iraqi law and legal consultancy firm serving corporations and individuals across the Republic of Iraq through preventive legal structuring, rigorous case assessment, and strict professional confidentiality.',
       JSON.stringify({
         vision: 'To be the trusted institutional legal counsel for enterprises and individuals safeguarding assets and business continuity.',
         mission: 'Delivering accurate, commercially grounded legal opinions and authoritative courtroom and regulatory representation.',
-        coverage: 'Republic of Iraq (excluding the Kurdistan Region)',
+        coverage: 'Republic of Iraq',
       }),
       computeSourceHash([aboutSec.title_ar, aboutSec.subtitle_ar, aboutSec.body_ar]),
       aboutSec.id
@@ -1548,7 +1548,7 @@ function seedBilingualData(): void {
         changed = true;
       }
       if (!b.coverageNoteEn) {
-        b.coverageNoteEn = 'Jurisdiction & Service Coverage: Republic of Iraq (excluding the Kurdistan Region)';
+        b.coverageNoteEn = 'Jurisdiction & Service Coverage: Republic of Iraq';
         changed = true;
       }
       if (changed) {
@@ -1570,7 +1570,7 @@ function seedBilingualData(): void {
       }
       if (!s.defaultDescriptionEn) {
         s.defaultDescriptionEn =
-          'Institutional legal consultancy, corporate law, civil and criminal litigation, and governmental representation across the Republic of Iraq (excluding the Kurdistan Region).';
+          'Institutional legal consultancy, corporate law, civil and criminal litigation, and governmental representation across the Republic of Iraq.';
         changed = true;
       }
       if (changed) {
@@ -1642,6 +1642,81 @@ function seedBilingualData(): void {
       glossStmt.run(newId(), termAr, termEn, expAr, expEn, cat, notes, now, now);
     }
   }
+
+  // 10. Idempotent cleanup: remove any legacy Kurdistan exclusion wording from live DB rows
+  removeKurdistanExclusionFromDb(now);
+}
+
+function stripKurdistanExclusionText(input: string): string {
+  return input
+    .replace(/\s*\(\s*باستثناء\s+إقليم\s+(?:كوردستان|كردستان)\s*\)/g, '')
+    .replace(/\s*باستثناء\s+إقليم\s+(?:كوردستان|كردستان)/g, '')
+    .replace(/\s*\(\s*excluding\s+the\s+Kurdistan\s+Region\s*\)/gi, '')
+    .replace(/\s*,?\s*excluding\s+the\s+Kurdistan\s+Region/gi, '')
+    .replace(/\s{2,}/g, ' ')
+    .replace(/\s+([،.,؛:])/g, '$1')
+    .trim();
+}
+
+function removeKurdistanExclusionFromDb(now: string) {
+  const cleanTableColumns = (table: string, cols: string[]) => {
+    const existingCols = new Set(
+      (db.prepare(`PRAGMA table_info("${table}")`).all() as Array<{ name: string }>).map((c) => c.name)
+    );
+    const activeCols = cols.filter((c) => existingCols.has(c));
+    if (activeCols.length === 0 || !existingCols.has('id')) return;
+
+    const hasUpdatedAt = existingCols.has('updated_at');
+    const rows = db.prepare(`SELECT id, ${activeCols.join(', ')} FROM "${table}"`).all() as Array<Record<string, any>>;
+    for (const row of rows) {
+      const updates: string[] = [];
+      const values: any[] = [];
+      for (const col of activeCols) {
+        const val = row[col];
+        if (typeof val === 'string' && /كوردستان|كردستان|excluding\s+the\s+Kurdistan/i.test(val)) {
+          const cleaned = stripKurdistanExclusionText(val);
+          if (cleaned !== val) {
+            updates.push(`"${col}" = ?`);
+            values.push(cleaned);
+          }
+        }
+      }
+      if (updates.length > 0) {
+        if (hasUpdatedAt) {
+          updates.push('"updated_at" = ?');
+          values.push(now);
+        }
+        values.push(row.id);
+        db.prepare(`UPDATE "${table}" SET ${updates.join(', ')} WHERE id = ?`).run(...values);
+      }
+    }
+  };
+
+  cleanTableColumns('site_settings', ['setting_value']);
+  cleanTableColumns('site_sections', ['title_ar', 'title_en', 'subtitle_ar', 'subtitle_en', 'body_ar', 'body_en', 'config_json', 'config_json_en']);
+  cleanTableColumns('services', [
+    'title_ar',
+    'title_en',
+    'short_description',
+    'short_description_en',
+    'detailed_description',
+    'detailed_description_en',
+    'bullet_points',
+    'bullet_points_en',
+    'faqs',
+    'faqs_en',
+    'seo_title',
+    'seo_title_en',
+    'seo_description',
+    'seo_description_en',
+  ]);
+  cleanTableColumns('site_pages', ['title_ar', 'title_en', 'subtitle_ar', 'subtitle_en', 'content_json', 'content_json_en', 'seo_title', 'seo_title_en', 'seo_description', 'seo_description_en']);
+  cleanTableColumns('faqs', ['question_ar', 'question_en', 'answer_ar', 'answer_en']);
+  cleanTableColumns('legal_cases', ['title', 'title_en', 'short_description', 'short_description_en', 'legal_issue', 'legal_issue_en', 'legal_handling', 'legal_handling_en', 'published_outcome', 'published_outcome_en']);
+  cleanTableColumns('achievements', ['title', 'title_en', 'description', 'description_en']);
+  cleanTableColumns('legal_articles', ['summary', 'summary_en', 'content', 'content_en']);
+  cleanTableColumns('legal_research', ['abstract', 'abstract_en', 'content', 'content_en']);
+  cleanTableColumns('legal_reports', ['summary', 'summary_en', 'content', 'content_en']);
 }
 
 // Data Access Helpers

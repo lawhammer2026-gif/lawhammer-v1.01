@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { BookOpen, Bookmark, Download, FileText, Info, Search, Share2, X } from 'lucide-react';
 import { usePlatform } from '../context/PlatformContext';
+import { Breadcrumbs } from '../components/Breadcrumbs';
 import { buildBilingualPath, LEGAL_SPECIALTIES_EN_MAP } from '../lib/domain';
 import { UI_STRINGS, pickLocalized } from '../lib/i18n';
 import type { EditorialItem, LibraryItem } from '../types/platform';
@@ -69,6 +70,12 @@ export const LibraryPage: React.FC = () => {
 
   return (
     <div className="mx-auto max-w-7xl px-6 py-12 md:py-16 space-y-10">
+      <Breadcrumbs
+        items={[
+          { label: isEn ? 'Home' : 'الرئيسية', href: '/' },
+          { label: isEn ? 'Legal Library' : 'المكتبة القانونية', href: '/library' },
+        ]}
+      />
       <div className="space-y-3 max-w-3xl">
         <p className="text-xs font-semibold text-[#B89A62]">
           {isEn ? 'Legislative & Statutory Reference' : 'المرجع التشريعي والبحثي'}
@@ -355,6 +362,12 @@ export const EditorialListPage: React.FC<{ kind: 'articles' | 'research' | 'repo
 
   return (
     <div className="mx-auto max-w-6xl px-6 py-12 md:py-16 space-y-10">
+      <Breadcrumbs
+        items={[
+          { label: isEn ? 'Home' : 'الرئيسية', href: '/' },
+          { label: meta.title, href: `/${kind}` },
+        ]}
+      />
       <div className="space-y-3 max-w-3xl">
         <p className="text-xs font-semibold text-[#B89A62]">{meta.kicker}</p>
         <h1 className="font-display text-3xl md:text-4xl font-bold text-[#111318]">{meta.title}</h1>

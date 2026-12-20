@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import {
   Activity,
   Award,
@@ -22,6 +22,7 @@ import {
   MailCheck,
   Menu,
   Plus,
+  Search,
   ShieldAlert,
   Trash2,
   Upload,
@@ -80,6 +81,10 @@ import type {
   TeamPhotoMatchItem,
 } from '../types/platform';
 
+const AdminSeoManager = lazy(() =>
+  import('../components/AdminSeoManager').then((m) => ({ default: m.AdminSeoManager }))
+);
+
 type AdminTab =
   | 'overview'
   | 'analytics'
@@ -93,6 +98,7 @@ type AdminTab =
   | 'library'
   | 'cases'
   | 'glossary'
+  | 'seo'
   | 'users'
   | 'audit';
 
@@ -630,6 +636,7 @@ export const AdminDashboardPage: React.FC = () => {
     { id: 'library', label: 'المكتبة القانونية', labelEn: 'Digital Legal Library', icon: BookOpen },
     { id: 'cases', label: 'القضايا والإنجازات', labelEn: 'Cases & Achievements', icon: Award },
     { id: 'glossary', label: 'القاموس القانوني (AR/EN)', labelEn: 'Legal Terminology Glossary', icon: BookMarked },
+    { id: 'seo', label: 'إعدادات SEO', labelEn: 'SEO Settings', icon: Search, superOrDirector: true },
     { id: 'users', label: 'المستخدمون والصلاحيات', labelEn: 'Users & RBAC', icon: UserCheck, superOrDirector: true },
     { id: 'audit', label: 'سجل التدقيق الأمني', labelEn: 'Security Audit Log', icon: ShieldAlert, superOrDirector: true },
   ];
@@ -2350,6 +2357,24 @@ export const AdminDashboardPage: React.FC = () => {
                 ))}
               </div>
             </div>
+          )}
+
+          {/* TAB: SEO SETTINGS (SUPER_ADMIN & DIRECTOR ONLY) */}
+          {activeTab === 'seo' && authToken && ['SUPER_ADMIN', 'DIRECTOR'].includes(authUser.role) && (
+            <Suspense
+              fallback={
+                <div className="rounded-xl border border-white/10 bg-[#161920] p-8 text-center text-sm text-[#E8E6E1]/70">
+                  {isEn ? 'Loading SEO Settings...' : 'جاري تحميل إعدادات SEO...'}
+                </div>
+              }
+            >
+              <AdminSeoManager
+                authToken={authToken}
+                isEn={isEn}
+                onSaved={refreshSiteData}
+                notify={notify}
+              />
+            </Suspense>
           )}
 
           {/* TAB 13: IMMUTABLE AUDIT LOGS */}

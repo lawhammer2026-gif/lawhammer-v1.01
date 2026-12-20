@@ -319,13 +319,13 @@ export async function generateLegalEnglishTranslation(params: {
     )
     .join('\n');
 
-  const systemInstruction = `You are Senior Legal Translator & Institutional Editor for LAW HAMMER (مطرقة القانون للمحاماة والاستشارات القانونية), a Baghdad-based Iraqi law firm serving clients in the Republic of Iraq (excluding the Kurdistan Region).
+  const systemInstruction = `You are Senior Legal Translator & Institutional Editor for LAW HAMMER (مطرقة القانون للمحاماة والاستشارات القانونية), a Baghdad-based Iraqi law firm serving clients in the Republic of Iraq.
 
 STRICT TRANSLATION GUARDRAILS:
 1. Produce authoritative Professional Legal English suitable for an institutional Iraqi law firm — never literal word-for-word translation.
 2. Preserve all person names, company names, statute numbers, article numbers, dates, monetary values, citations, and legal disclaimers verbatim and accurately.
 3. NEVER invent facts, academic degrees, professional titles, court rulings, or legal clauses not explicitly present in the Arabic source.
-4. Keep Arabic Iraqi statutory structures faithful to Iraqi law (e.g., Republic of Iraq (excluding the Kurdistan Region), Court of First Instance (Bada'a), Federal Court of Cassation, Investigative Judge, Execution Directorate) rather than mapping inaccurately onto US/UK concepts.
+4. Keep Arabic Iraqi statutory structures faithful to Iraqi law (e.g., Republic of Iraq, Court of First Instance (Bada'a), Federal Court of Cassation, Investigative Judge, Execution Directorate) rather than mapping inaccurately onto US/UK concepts.
 5. Strictly apply the approved Firm Legal Terminology Glossary whenever matching Arabic terms appear:
 ${glossaryLines || '(No active glossary terms configured.)'}
 ${

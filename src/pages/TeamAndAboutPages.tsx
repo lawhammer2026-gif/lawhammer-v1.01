@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { ArrowLeft, ArrowRight, Award, Briefcase, GraduationCap, Info, MapPin, ShieldCheck } from 'lucide-react';
 import { usePlatform } from '../context/PlatformContext';
 import { SafeImage } from '../components/ServiceIcon';
+import { Breadcrumbs } from '../components/Breadcrumbs';
 import { CASE_CATEGORIES, CASE_CATEGORIES_EN_MAP, getPublicMemberSpecializations } from '../lib/domain';
 import { UI_STRINGS, pickLocalized } from '../lib/i18n';
 
@@ -17,8 +18,8 @@ export const AboutPage: React.FC = () => {
   const body =
     pickLocalized(locale, aboutSec?.body_ar, aboutSec?.body_en, aboutSec?.en_published) ||
     (isEn
-      ? 'An Iraqi law and consultancy firm providing integrated legal advisory, corporate representation, and litigation advocacy across the Republic of Iraq (excluding the Kurdistan Region).'
-      : 'شركة محاماة واستشارات قانونية تقدم حلولاً قانونية متكاملة للأفراد والشركات داخل جمهورية العراق باستثناء إقليم كوردستان.');
+      ? 'An Iraqi law and consultancy firm providing integrated legal advisory, corporate representation, and litigation advocacy across the Republic of Iraq.'
+      : 'شركة محاماة واستشارات قانونية تقدم حلولاً قانونية متكاملة للأفراد والشركات داخل جمهورية العراق.');
   const coverage = isEn
     ? aboutSec?.config_json_en?.coverage || ui.coverageBadge
     : aboutSec?.config_json?.coverage || ui.coverageBadge;
@@ -35,6 +36,12 @@ export const AboutPage: React.FC = () => {
 
   return (
     <div className="mx-auto max-w-6xl px-6 py-12 md:py-16 space-y-14">
+      <Breadcrumbs
+        items={[
+          { label: isEn ? 'Home' : 'الرئيسية', href: '/' },
+          { label: isEn ? 'About Us' : 'من نحن', href: '/about' },
+        ]}
+      />
       <section className="rounded-2xl bg-[#111318] p-8 md:p-14 text-[#F7F5F0] space-y-6">
         <p className="text-xs font-semibold text-[#B89A62]">
           {isEn ? 'About Us — LAW HAMMER' : 'من نحن — مطرقة القانون'}
@@ -176,6 +183,13 @@ export const TeamPage: React.FC<{ memberSlug?: string; forceDirector?: boolean }
 
     return (
       <div className="mx-auto max-w-5xl px-6 py-12 md:py-16 space-y-10">
+        <Breadcrumbs
+          items={[
+            { label: isEn ? 'Home' : 'الرئيسية', href: '/' },
+            { label: isEn ? 'Legal Team' : 'فريق المحامين', href: '/team' },
+            { label: name, href: `/team/${member.slug}` },
+          ]}
+        />
         {isEn && member.en_published !== 1 && (
           <div className="rounded-xl border border-[#B89A62]/40 bg-amber-50 px-4 py-3 text-xs text-amber-950 flex items-center gap-2">
             <Info className="h-4 w-4 shrink-0 text-[#B89A62]" />
@@ -303,6 +317,12 @@ export const TeamPage: React.FC<{ memberSlug?: string; forceDirector?: boolean }
 
   return (
     <div className="mx-auto max-w-7xl px-6 py-12 md:py-16 space-y-12">
+      <Breadcrumbs
+        items={[
+          { label: isEn ? 'Home' : 'الرئيسية', href: '/' },
+          { label: isEn ? 'Legal Team' : 'فريق المحامين', href: '/team' },
+        ]}
+      />
       <div className="space-y-3 max-w-3xl">
         <p className="text-xs font-semibold text-[#B89A62]">{ui.home.teamKicker}</p>
         <h1 className="font-display text-3xl md:text-4xl font-bold text-[#111318]">

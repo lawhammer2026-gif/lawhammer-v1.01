@@ -1,6 +1,12 @@
 import React, { createContext, useContext, useEffect, useState, useCallback, useRef } from 'react';
 import type { AuthUser, SiteDataPayload } from '../types/platform';
 import { buildBilingualPath, parseBilingualRoute, type Locale } from '../lib/domain';
+import {
+  buildJsonLdGraph,
+  isValidGaMeasurementId,
+  normalizeSiteUrl,
+  resolvePageSeo,
+} from '../lib/seo';
 
 interface PlatformContextValue {
   siteData: SiteDataPayload | null;
@@ -111,139 +117,45 @@ function upsertMetaTag(attr: 'name' | 'property', key: string, content: string) 
   el.content = content;
 }
 
-function getSeoMetadata(
-  routePath: string,
-  locale: Locale,
-  siteData: SiteDataPayload | null
-): { title: string; description: string } {
-  const seo = siteData?.settings?.seo;
-  const defaultTitle =
-    locale === 'en'
-      ? seo?.defaultTitleEn || 'LAW HAMMER | Legal & Consultancy Firm in Iraq'
-      : seo?.defaultTitle || 'مطرقة القانون للمحاماة والاستشارات القانونية | LAW HAMMER';
-  const defaultDesc =
-    locale === 'en'
-      ? seo?.defaultDescriptionEn ||
-        'Institutional legal consultancy, corporate law, civil and criminal litigation, and governmental representation across the Republic of Iraq (excluding the Kurdistan Region).'
-      : seo?.defaultDescription ||
-        'نقدم حلولاً قانونية متكاملة للأفراد والشركات في جمهورية العراق من خلال فريق متخصص في القانون المدني والجزائي وقانون الشركات.';
+function removeHeadLink(rel: string, hreflang?: string) {
+  const selector = hreflang
+    ? `link[rel="${rel}"][hreflang="${hreflang}"]`
+    : `link[rel="${rel}"]:not([hreflang])`;
+  const el = document.head.querySelector(selector);
+  if (el) el.remove();
+}
 
-  const routeMap: Record<string, { arTitle: string; enTitle: string; arDesc?: string; enDesc?: string }> = {
-    '/': {
-      arTitle: defaultTitle,
-      enTitle: defaultTitle,
-      arDesc: defaultDesc,
-      enDesc: defaultDesc,
-    },
-    '/about': {
-      arTitle: 'من نحن ومنهجيتنا المؤسسية | مطرقة القانون',
-      enTitle: 'About Us & Institutional Methodology | LAW HAMMER',
-    },
-    '/services': {
-      arTitle: 'الخدمات القانونية | مطرقة القانون',
-      enTitle: 'Legal Services & Practice Areas | LAW HAMMER',
-    },
-    '/team': {
-      arTitle: 'فريق المحامين والمستشارين | مطرقة القانون',
-      enTitle: 'Legal Team & Counsel | LAW HAMMER',
-    },
-    '/director': {
-      arTitle: 'مدير الشركة | مطرقة القانون',
-      enTitle: 'Managing Director | LAW HAMMER',
-    },
-    '/achievements': {
-      arTitle: 'الإنجازات والخبرات المؤسسية | مطرقة القانون',
-      enTitle: 'Firm Milestones & Achievements | LAW HAMMER',
-    },
-    '/cases': {
-      arTitle: 'القضايا والخبرات القانونية | مطرقة القانون',
-      enTitle: 'Legal Cases & Precedent Experience | LAW HAMMER',
-    },
-    '/library': {
-      arTitle: 'المكتبة القانونية الرقمية | مطرقة القانون',
-      enTitle: 'Digital Legal Library | LAW HAMMER',
-    },
-    '/research': {
-      arTitle: 'الأبحاث والدراسات القانونية | مطرقة القانون',
-      enTitle: 'Legal Research & Studies | LAW HAMMER',
-    },
-    '/articles': {
-      arTitle: 'المقالات القانونية | مطرقة القانون',
-      enTitle: 'Legal Articles & Briefings | LAW HAMMER',
-    },
-    '/reports': {
-      arTitle: 'التقارير القانونية | مطرقة القانون',
-      enTitle: 'Legal & Regulatory Reports | LAW HAMMER',
-    },
-    '/consultation': {
-      arTitle: 'طلب استشارة قانونية | مطرقة القانون',
-      enTitle: 'Request Legal Consultation | LAW HAMMER',
-    },
-    '/book': {
-      arTitle: 'تقديم طلب خدمة قانونية | مطرقة القانون',
-      enTitle: 'Submit Legal Service Request | LAW HAMMER',
-    },
-    '/request': {
-      arTitle: 'تقديم طلب خدمة قانونية | مطرقة القانون',
-      enTitle: 'Submit Legal Service Request | LAW HAMMER',
-    },
-    '/track': {
-      arTitle: 'تتبع حالة الطلب القانوني | مطرقة القانون',
-      enTitle: 'Track Legal Request Status | LAW HAMMER',
-    },
-    '/contact': {
-      arTitle: 'اتصل بنا | مطرقة القانون',
-      enTitle: 'Contact Us | LAW HAMMER',
-    },
-    '/privacy': {
-      arTitle: 'سياسة الخصوصية والشروط | مطرقة القانون',
-      enTitle: 'Privacy Policy & Confidentiality | LAW HAMMER',
-    },
-  };
-
-  if (routePath.startsWith('/services/')) {
-    const slug = decodeURIComponent(routePath.replace('/services/', '').split('/')[0]);
-    const srv = siteData?.services?.find((s) => s.slug === slug);
-    if (srv) {
-      const title =
-        locale === 'en' && srv.en_published === 1 && srv.title_en
-          ? `${srv.seo_title_en || srv.title_en} | LAW HAMMER`
-          : `${srv.seo_title || srv.title_ar} | مطرقة القانون`;
-      const desc =
-        locale === 'en' && srv.en_published === 1 && srv.short_description_en
-          ? srv.seo_description_en || srv.short_description_en
-          : srv.seo_description || srv.short_description;
-      return { title, description: desc || defaultDesc };
-    }
+function upsertJsonLdScript(payload: Record<string, unknown> | null) {
+  const existing = document.getElementById('lh-jsonld');
+  if (!payload) {
+    if (existing) existing.remove();
+    return;
   }
+  const el = existing || document.createElement('script');
+  el.id = 'lh-jsonld';
+  el.setAttribute('type', 'application/ld+json');
+  el.textContent = JSON.stringify(payload);
+  if (!existing) document.head.appendChild(el);
+}
 
-  if (routePath.startsWith('/team/')) {
-    const slug = decodeURIComponent(routePath.replace('/team/', '').split('/')[0]);
-    const member = siteData?.team?.find((m) => m.slug === slug);
-    if (member) {
-      const name =
-        locale === 'en' && member.en_published === 1 && member.full_name_en
-          ? member.full_name_en
-          : member.full_name;
-      return {
-        title: `${name} | ${locale === 'en' ? 'LAW HAMMER' : 'مطرقة القانون'}`,
-        description:
-          locale === 'en' && member.en_published === 1 && member.bio_en
-            ? member.bio_en
-            : member.bio || defaultDesc,
-      };
-    }
+function ensureGa4Loaded(measurementId?: string | null) {
+  const id = (measurementId || '').trim().toUpperCase();
+  if (!id || !isValidGaMeasurementId(id)) return;
+  if (document.getElementById('lh-ga4-src')) return;
+  const script = document.createElement('script');
+  script.id = 'lh-ga4-src';
+  script.async = true;
+  script.src = `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(id)}`;
+  document.head.appendChild(script);
+
+  const w = window as any;
+  w.dataLayer = w.dataLayer || [];
+  function gtag(...args: any[]) {
+    w.dataLayer.push(args);
   }
-
-  const matched = routeMap[routePath];
-  if (matched) {
-    return {
-      title: locale === 'en' ? matched.enTitle : matched.arTitle,
-      description: locale === 'en' ? matched.enDesc || defaultDesc : matched.arDesc || defaultDesc,
-    };
-  }
-
-  return { title: defaultTitle, description: defaultDesc };
+  w.gtag = gtag;
+  gtag('js', new Date());
+  gtag('config', id, { anonymize_ip: true });
 }
 
 export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -302,7 +214,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     void refreshSiteData();
   }, [refreshSiteData]);
 
-  // Synchronize HTML dir/lang + Dynamic Bilingual SEO Meta Tags & hreflang links
+  // Synchronize HTML dir/lang + Dynamic Bilingual SEO Meta Tags, hreflang, canonical & JSON-LD
   useEffect(() => {
     const dir = locale === 'en' ? 'ltr' : 'rtl';
     document.documentElement.lang = locale;
@@ -314,29 +226,68 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       // ignore storage errors
     }
 
-    const { title, description } = getSeoMetadata(routePath, locale, siteData);
-    document.title = title;
-    upsertMetaTag('name', 'description', description);
-    upsertMetaTag('property', 'og:title', title);
-    upsertMetaTag('property', 'og:description', description);
+    const siteUrl = normalizeSiteUrl(siteData?.settings?.branding?.domain || window.location.origin);
+    const resolved = resolvePageSeo({
+      rawPath: buildBilingualPath(routePath, locale),
+      siteUrl,
+      seoSettings: siteData?.settings?.seo,
+      branding: siteData?.settings?.branding,
+      services: siteData?.services,
+      team: siteData?.team,
+      fallbackLocale: locale,
+    });
+
+    document.title = resolved.title;
+    upsertMetaTag('name', 'description', resolved.description);
+    if (resolved.keywords) upsertMetaTag('name', 'keywords', resolved.keywords);
+    upsertMetaTag('name', 'robots', resolved.robots);
+    upsertMetaTag('name', 'googlebot', resolved.robots);
+    upsertMetaTag('property', 'og:type', resolved.ogType);
+    upsertMetaTag('property', 'og:site_name', resolved.siteName);
+    upsertMetaTag('property', 'og:url', resolved.canonicalUrl);
+    upsertMetaTag('property', 'og:title', resolved.title);
+    upsertMetaTag('property', 'og:description', resolved.description);
+    upsertMetaTag('property', 'og:image', resolved.ogImageUrl);
     upsertMetaTag('property', 'og:locale', locale === 'en' ? 'en_US' : 'ar_IQ');
-    upsertMetaTag('name', 'twitter:title', title);
-    upsertMetaTag('name', 'twitter:description', description);
+    upsertMetaTag('name', 'twitter:card', 'summary_large_image');
+    upsertMetaTag('name', 'twitter:title', resolved.title);
+    upsertMetaTag('name', 'twitter:description', resolved.description);
+    upsertMetaTag('name', 'twitter:image', resolved.ogImageUrl);
 
-    const origin = window.location.origin;
-    const isInternalPortal =
-      routePath.startsWith('/admin') || routePath.startsWith('/team-portal') || routePath.startsWith('/team-login');
-
-    if (!isInternalPortal) {
-      const arHref = `${origin}${buildBilingualPath(routePath, 'ar')}`;
-      const enHref = `${origin}${buildBilingualPath(routePath, 'en')}`;
-      const canonicalHref = locale === 'en' ? enHref : arHref;
-      upsertHeadLink('canonical', canonicalHref);
-      upsertHeadLink('alternate', arHref, 'ar');
-      upsertHeadLink('alternate', enHref, 'en');
-      upsertHeadLink('alternate', arHref, 'x-default');
+    if (siteData?.settings?.seo?.googleSiteVerification) {
+      upsertMetaTag('name', 'google-site-verification', siteData.settings.seo.googleSiteVerification);
     }
+
+    upsertHeadLink('canonical', resolved.canonicalUrl);
+    if (resolved.robots === 'index, follow') {
+      upsertHeadLink('alternate', resolved.arUrl, 'ar');
+      if (resolved.includeEnAlternate) {
+        upsertHeadLink('alternate', resolved.enUrl, 'en');
+      } else {
+        removeHeadLink('alternate', 'en');
+      }
+      upsertHeadLink('alternate', resolved.arUrl, 'x-default');
+    } else {
+      removeHeadLink('alternate', 'ar');
+      removeHeadLink('alternate', 'en');
+      removeHeadLink('alternate', 'x-default');
+    }
+
+    const jsonLd = buildJsonLdGraph({
+      seo: resolved,
+      siteUrl,
+      branding: siteData?.settings?.branding,
+      seoSettings: siteData?.settings?.seo,
+    });
+    upsertJsonLdScript(jsonLd);
   }, [locale, routePath, siteData]);
+
+  // Consent-gated GA4 loader (only loads when admin configured a valid GA4 ID and visitor accepted analytics)
+  useEffect(() => {
+    if (consentGiven === true && siteData?.settings?.seo?.gaMeasurementId) {
+      ensureGa4Loaded(siteData.settings.seo.gaMeasurementId);
+    }
+  }, [consentGiven, siteData?.settings?.seo?.gaMeasurementId]);
 
   useEffect(() => {
     const onPopState = () => {

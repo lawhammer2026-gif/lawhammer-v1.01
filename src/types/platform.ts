@@ -9,6 +9,7 @@ import type {
   UserRole,
   WorkflowStatus,
 } from '../lib/domain';
+import type { SeoSettings } from '../lib/seo';
 
 export interface BrandingSettings {
   firmNameAr: string;
@@ -284,13 +285,7 @@ export interface SiteDataPayload {
   locale?: Locale;
   settings: {
     branding?: BrandingSettings;
-    seo?: {
-      defaultTitle?: string;
-      defaultTitleEn?: string;
-      defaultDescription?: string;
-      defaultDescriptionEn?: string;
-      keywords?: string;
-    };
+    seo?: SeoSettings;
     intro?: IntroSettings;
   };
   sections: SiteSection[];

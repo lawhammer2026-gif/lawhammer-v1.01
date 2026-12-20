@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { ArrowLeft, ArrowRight, CheckCircle2, Info, Search } from 'lucide-react';
 import { usePlatform } from '../context/PlatformContext';
 import { ServiceIcon } from '../components/ServiceIcon';
+import { Breadcrumbs } from '../components/Breadcrumbs';
 import { ArchitecturalReveal, InteractiveCard } from '../components/MotionPrimitives';
 import { LEGAL_SPECIALTIES_EN_MAP } from '../lib/domain';
 import { UI_STRINGS, pickLocalized } from '../lib/i18n';
@@ -43,6 +44,12 @@ export const ServicesListPage: React.FC = () => {
 
   return (
     <div className="mx-auto max-w-7xl px-6 py-12 md:py-16 space-y-10">
+      <Breadcrumbs
+        items={[
+          { label: isEn ? 'Home' : 'الرئيسية', href: '/' },
+          { label: isEn ? 'Legal Services' : 'الخدمات القانونية', href: '/services' },
+        ]}
+      />
       <div className="space-y-3 max-w-3xl">
         <p className="text-xs font-semibold text-[#B89A62]">
           {isEn ? 'Legal Practice Areas' : 'مجالات الممارسة القانونية'}
@@ -52,8 +59,8 @@ export const ServicesListPage: React.FC = () => {
         </h1>
         <p className="text-sm md:text-base text-[#292D33] leading-relaxed">
           {isEn
-            ? 'An integrated suite of corporate advisory, contract structuring, governmental representation, and civil and criminal litigation across the Republic of Iraq (excluding the Kurdistan Region).'
-            : 'حزمة متكاملة من الاستشارات القانونية، صياغة العقود، تمثيل الشركات أمام الدوائر الحكومية، والتقاضي المدني والجزائي داخل جمهورية العراق باستثناء إقليم كوردستان.'}
+            ? 'An integrated suite of corporate advisory, contract structuring, governmental representation, and civil and criminal litigation across the Republic of Iraq.'
+            : 'حزمة متكاملة من الاستشارات القانونية، صياغة العقود، تمثيل الشركات أمام الدوائر الحكومية، والتقاضي المدني والجزائي داخل جمهورية العراق.'}
         </p>
       </div>
 
@@ -221,6 +228,13 @@ export const ServiceDetailPage: React.FC<{ slug: string }> = ({ slug }) => {
 
   return (
     <div className="mx-auto max-w-5xl px-6 py-12 md:py-16 space-y-12">
+      <Breadcrumbs
+        items={[
+          { label: isEn ? 'Home' : 'الرئيسية', href: '/' },
+          { label: isEn ? 'Legal Services' : 'الخدمات القانونية', href: '/services' },
+          { label: title, href: `/services/${service.slug}` },
+        ]}
+      />
       {isEn && service.en_published !== 1 && (
         <div className="rounded-xl border border-[#B89A62]/40 bg-amber-50 px-4 py-3 text-xs text-amber-950 flex items-center gap-2">
           <Info className="h-4 w-4 shrink-0 text-[#B89A62]" />

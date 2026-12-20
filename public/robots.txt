@@ -1,7 +1,17 @@
 User-agent: *
 Allow: /
 Disallow: /admin
+Disallow: /ar/admin
+Disallow: /en/admin
 Disallow: /team-portal
+Disallow: /ar/team-portal
+Disallow: /en/team-portal
+Disallow: /team-login
+Disallow: /ar/team-login
+Disallow: /en/team-login
+Disallow: /track
+Disallow: /ar/track
+Disallow: /en/track
 Disallow: /api/
 
 Sitemap: https://lawhammer.legal/sitemap.xml

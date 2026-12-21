@@ -49,6 +49,7 @@ export default defineConfig(() => {
         },
         workbox: {
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
+          globIgnores: ['**/sitemap.xml', '**/robots.txt', '**/sw.js', '**/workbox-*.js', '**/.htaccess'],
           navigateFallback: '/index.html',
           // Never intercept API, uploads, SEO files, admin, team portal, login, or tracking routes in offline fallback
           navigateFallbackDenylist: [

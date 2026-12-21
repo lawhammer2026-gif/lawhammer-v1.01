@@ -1,0 +1,59 @@
+# ==============================================================================
+# LAW HAMMER (https://lawhammer.legal) — Hostinger Apache / LiteSpeed Rules
+# Ensures sitemap.xml and robots.txt are served directly as XML/text,
+# enforces a single-hop 301 canonical redirect, and keeps SPA routing intact.
+# ==============================================================================
+
+Options -MultiViews
+
+# Correct MIME types for SEO files
+AddDefaultCharset UTF-8
+AddType application/xml .xml
+AddType text/plain .txt
+
+<Files "sitemap.xml">
+  ForceType application/xml
+  <IfModule mod_headers.c>
+    Header set Content-Type "application/xml; charset=utf-8"
+    Header set X-Content-Type-Options "nosniff"
+    Header set Cache-Control "public, max-age=3600"
+  </IfModule>
+</Files>
+
+<Files "robots.txt">
+  ForceType text/plain
+  <IfModule mod_headers.c>
+    Header set Content-Type "text/plain; charset=utf-8"
+    Header set X-Content-Type-Options "nosniff"
+    Header set Cache-Control "public, max-age=3600"
+  </IfModule>
+</Files>
+
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteBase /
+
+  # 1. Single-hop 301 canonical redirect: http:// or www. -> https://lawhammer.legal
+  #    Matches ONLY lawhammer.legal / www.lawhammer.legal so staging/localhost stays unaffected.
+  RewriteCond %{HTTP_HOST} ^www\.lawhammer\.legal$ [NC,OR]
+  RewriteCond %{HTTPS} !=on [OR]
+  RewriteCond %{HTTP:X-Forwarded-Proto} =http
+  RewriteCond %{HTTP_HOST} ^(www\.)?lawhammer\.legal$ [NC]
+  RewriteRule ^ https://lawhammer.legal%{REQUEST_URI} [R=301,L,NE]
+
+  # 2. Explicitly serve sitemap.xml and robots.txt directly — NEVER rewrite to index.html
+  RewriteRule ^(sitemap\.xml|robots\.txt)$ - [L,NC]
+
+  # 3. Never rewrite backend API routes or uploaded assets
+  RewriteRule ^api/ - [L]
+  RewriteRule ^uploads/ - [L]
+
+  # 4. Serve existing physical files and directories directly
+  RewriteCond %{REQUEST_FILENAME} -f [OR]
+  RewriteCond %{REQUEST_FILENAME} -d
+  RewriteRule ^ - [L]
+
+  # 5. SPA Fallback for frontend routes (excluding sitemap.xml and robots.txt)
+  RewriteCond %{REQUEST_URI} !^/(sitemap\.xml|robots\.txt)$ [NC]
+  RewriteRule ^ /index.html [L]
+</IfModule>

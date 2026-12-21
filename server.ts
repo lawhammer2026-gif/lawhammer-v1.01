@@ -91,50 +91,82 @@ async function startServer() {
     res.json({ status: 'ok', service: 'law-hammer-platform' });
   });
 
-  // Optional gated HTTPS & canonical host redirect (production only when explicitly enabled)
-  if (isProd && process.env.FORCE_CANONICAL_REDIRECT === 'true' && process.env.APP_URL) {
-    try {
-      const target = new URL(process.env.APP_URL);
-      const targetHost = target.host.toLowerCase();
-      app.use((req, res, next) => {
-        if (req.path === '/api/health') return next();
-        const incomingHost = (req.get('host') || '').toLowerCase();
-        const isHttp = req.protocol !== 'https' && req.get('x-forwarded-proto') !== 'https';
-        if (isHttp || (incomingHost && incomingHost !== targetHost)) {
-          return res.redirect(301, `${target.origin}${req.originalUrl}`);
+  // Single-hop 301 canonical redirect in production:
+  // Redirects http:// and www.lawhammer.legal directly to https://lawhammer.legal (never affects localhost/preview hosts).
+  if (isProd) {
+    const canonicalBase = (() => {
+      try {
+        const raw = process.env.APP_URL || process.env.SITE_URL || 'https://lawhammer.legal';
+        const parsed = new URL(raw);
+        if (parsed.hostname.toLowerCase() === 'www.lawhammer.legal') {
+          parsed.hostname = 'lawhammer.legal';
         }
-        next();
-      });
-    } catch {
-      // Ignore malformed APP_URL
-    }
+        return parsed.origin.replace(/\/$/, '');
+      } catch {
+        return 'https://lawhammer.legal';
+      }
+    })();
+    const canonicalUrl = new URL(canonicalBase);
+    const canonicalHost = canonicalUrl.host.toLowerCase();
+    const forceAll = process.env.FORCE_CANONICAL_REDIRECT === 'true';
+
+    app.use((req, res, next) => {
+      if (req.path === '/api/health') return next();
+      const incomingHost = (req.get('host') || '').toLowerCase();
+      const isLocal = incomingHost.startsWith('localhost') || incomingHost.startsWith('127.0.0.1');
+      if (isLocal) return next();
+
+      const forwardedProto = (req.get('x-forwarded-proto') || '').split(',')[0].trim().toLowerCase();
+      const isHttp = forwardedProto ? forwardedProto === 'http' : req.protocol !== 'https';
+      const isWwwLawHammer = incomingHost === 'www.lawhammer.legal';
+      const isApexLawHammer = incomingHost === 'lawhammer.legal';
+
+      const shouldRedirect =
+        isWwwLawHammer ||
+        (isApexLawHammer && isHttp) ||
+        (forceAll && (isHttp || incomingHost !== canonicalHost));
+
+      if (shouldRedirect) {
+        return res.redirect(301, `${canonicalBase}${req.originalUrl}`);
+      }
+      next();
+    });
   }
 
-  // Bilingual Dynamic XML Sitemap with hreflang alternates, real lastmod, and noindex awareness
+  // Fallback Express route for /sitemap.xml (registered strictly BEFORE express.static and SPA fallback).
+  // In production, serves the build-time static dist/sitemap.xml if present; otherwise generates dynamically from DB.
   app.get('/sitemap.xml', (req, res) => {
     try {
-      const baseUrl = getEffectiveSiteUrl(req.protocol, req.get('host'));
-      const xml = generateSitemapXml(baseUrl);
+      const staticSitemapPath = path.resolve(process.cwd(), 'dist', 'sitemap.xml');
       res.status(200);
       res.setHeader('Content-Type', 'application/xml; charset=utf-8');
       res.setHeader('X-Content-Type-Options', 'nosniff');
       res.setHeader('Cache-Control', 'public, max-age=3600');
-      res.send(xml);
+
+      if (isProd && fs.existsSync(staticSitemapPath)) {
+        const xml = fs.readFileSync(staticSitemapPath, 'utf-8');
+        if (xml.trimStart().startsWith('<?xml') && !/<html\b/i.test(xml)) {
+          return res.send(xml);
+        }
+      }
+
+      const baseUrl = getEffectiveSiteUrl(req.protocol, req.get('host'));
+      return res.send(generateSitemapXml(baseUrl));
     } catch {
       res.status(500);
       res.setHeader('Content-Type', 'application/xml; charset=utf-8');
-      res.send('<?xml version="1.0" encoding="UTF-8"?><error>Unable to generate sitemap</error>');
+      return res.send('<?xml version="1.0" encoding="UTF-8"?><error>Unable to generate sitemap</error>');
     }
   });
 
-  // Dynamic robots.txt synchronized with APP_URL and private portal disallow rules
+  // Fallback Express route for /robots.txt (registered strictly BEFORE express.static and SPA fallback).
   app.get('/robots.txt', (req, res) => {
     const baseUrl = getEffectiveSiteUrl(req.protocol, req.get('host'));
     res.status(200);
     res.setHeader('Content-Type', 'text/plain; charset=utf-8');
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Cache-Control', 'public, max-age=3600');
-    res.send(generateRobotsTxt(baseUrl));
+    return res.send(generateRobotsTxt(baseUrl));
   });
 
   // Mount API routes

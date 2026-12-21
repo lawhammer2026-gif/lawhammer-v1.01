@@ -502,6 +502,7 @@ export function initDatabase(): void {
 
   runV2SchemaMigrations();
   runV3BilingualMigrations();
+  runV4MfaSecurityMigrations();
   seedInitialData();
   seedBilingualData();
 }
@@ -686,6 +687,93 @@ function runV3BilingualMigrations(): void {
       created_at TEXT NOT NULL,
       confirmed_at TEXT
     );
+  `);
+}
+
+function runV4MfaSecurityMigrations(): void {
+  // Non-destructive additive columns on profiles for safe MFA staging, replay protection, and lockout
+  ensureColumn('profiles', 'mfa_pending_secret_encrypted', 'TEXT');
+  ensureColumn('profiles', 'mfa_type', "TEXT NOT NULL DEFAULT 'totp'");
+  ensureColumn('profiles', 'mfa_verified_at', 'TEXT');
+  ensureColumn('profiles', 'mfa_last_success_at', 'TEXT');
+  ensureColumn('profiles', 'mfa_last_totp_step', 'INTEGER');
+  ensureColumn('profiles', 'mfa_failed_attempts', 'INTEGER NOT NULL DEFAULT 0');
+  ensureColumn('profiles', 'mfa_locked_until', 'TEXT');
+  ensureColumn('profiles', 'last_successful_login_at', 'TEXT');
+  ensureColumn('profiles', 'mfa_key_version', 'TEXT');
+
+  // Session visibility & device tracking
+  ensureColumn('user_sessions', 'last_seen_at', 'TEXT');
+  ensureColumn('user_sessions', 'device_label', 'TEXT');
+
+  // Single-use hashed recovery codes (never stored in plaintext)
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS mfa_recovery_codes (
+      id TEXT PRIMARY KEY,
+      profile_id TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+      code_hash TEXT NOT NULL,
+      salt TEXT NOT NULL,
+      used_at TEXT,
+      revoked_at TEXT,
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_mfa_recovery_codes_profile ON mfa_recovery_codes(profile_id);
+
+    CREATE TABLE IF NOT EXISTS mfa_recovery_challenges (
+      id TEXT PRIMARY KEY,
+      profile_id TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+      token_hash TEXT NOT NULL UNIQUE,
+      method TEXT NOT NULL,
+      ip_address TEXT,
+      user_agent TEXT,
+      expires_at TEXT NOT NULL,
+      consumed_at TEXT,
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_mfa_recovery_challenges_profile ON mfa_recovery_challenges(profile_id);
+
+    -- Prevent deleting the last SUPER_ADMIN role row
+    CREATE TRIGGER IF NOT EXISTS trg_prevent_delete_last_super_admin
+    BEFORE DELETE ON user_roles
+    WHEN OLD.role = 'SUPER_ADMIN'
+    BEGIN
+      SELECT CASE
+        WHEN (SELECT COUNT(*) FROM user_roles WHERE role = 'SUPER_ADMIN' AND id != OLD.id) = 0
+        THEN RAISE(ABORT, 'CANNOT_DELETE_LAST_SUPER_ADMIN')
+      END;
+    END;
+
+    -- Prevent demoting the last SUPER_ADMIN role row
+    CREATE TRIGGER IF NOT EXISTS trg_prevent_demote_last_super_admin
+    BEFORE UPDATE OF role ON user_roles
+    WHEN OLD.role = 'SUPER_ADMIN' AND NEW.role != 'SUPER_ADMIN'
+    BEGIN
+      SELECT CASE
+        WHEN (SELECT COUNT(*) FROM user_roles WHERE role = 'SUPER_ADMIN' AND id != OLD.id) = 0
+        THEN RAISE(ABORT, 'CANNOT_DEMOTE_LAST_SUPER_ADMIN')
+      END;
+    END;
+
+    -- Prevent assigning SUPER_ADMIN to any account other than abraz_superadmin
+    CREATE TRIGGER IF NOT EXISTS trg_enforce_super_admin_insert
+    BEFORE INSERT ON user_roles
+    WHEN NEW.role = 'SUPER_ADMIN'
+    BEGIN
+      SELECT CASE
+        WHEN COALESCE((SELECT username FROM profiles WHERE id = NEW.profile_id), '') != 'abraz_superadmin'
+        THEN RAISE(ABORT, 'SUPER_ADMIN_EXCLUSIVE_TO_ABRAZ')
+      END;
+    END;
+
+    CREATE TRIGGER IF NOT EXISTS trg_enforce_super_admin_update
+    BEFORE UPDATE OF role ON user_roles
+    WHEN NEW.role = 'SUPER_ADMIN'
+    BEGIN
+      SELECT CASE
+        WHEN COALESCE((SELECT username FROM profiles WHERE id = NEW.profile_id), '') != 'abraz_superadmin'
+        THEN RAISE(ABORT, 'SUPER_ADMIN_EXCLUSIVE_TO_ABRAZ')
+      END;
+    END;
   `);
 }
 
@@ -1742,29 +1830,44 @@ export function createSession(params: {
   profileId: string;
   ipAddress?: string;
   userAgent?: string;
+  deviceLabel?: string;
   mfaVerified: boolean;
   expiresAt: string;
 }) {
+  const now = new Date().toISOString();
   db.prepare(`
-    INSERT INTO user_sessions (id, profile_id, ip_address, user_agent, mfa_verified, expires_at, created_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO user_sessions (id, profile_id, ip_address, user_agent, device_label, mfa_verified, last_seen_at, expires_at, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
   `).run(
     params.id,
     params.profileId,
     params.ipAddress ?? null,
     params.userAgent ?? null,
+    params.deviceLabel ?? null,
     params.mfaVerified ? 1 : 0,
+    now,
     params.expiresAt,
-    new Date().toISOString()
+    now
   );
 }
 
+export function touchSessionLastSeen(sessionId: string) {
+  db.prepare('UPDATE user_sessions SET last_seen_at = ? WHERE id = ?').run(new Date().toISOString(), sessionId);
+}
+
 export function markSessionMfaVerified(sessionId: string) {
-  db.prepare('UPDATE user_sessions SET mfa_verified = 1 WHERE id = ?').run(sessionId);
+  const now = new Date().toISOString();
+  db.prepare('UPDATE user_sessions SET mfa_verified = 1, last_seen_at = ? WHERE id = ?').run(now, sessionId);
 }
 
 export function revokeSession(sessionId: string) {
   db.prepare('UPDATE user_sessions SET revoked_at = ? WHERE id = ?').run(new Date().toISOString(), sessionId);
+}
+
+export function revokeOtherProfileSessions(profileId: string, keepSessionId: string) {
+  db.prepare(
+    'UPDATE user_sessions SET revoked_at = ? WHERE profile_id = ? AND id != ? AND revoked_at IS NULL'
+  ).run(new Date().toISOString(), profileId, keepSessionId);
 }
 
 export function revokeAllProfileSessions(profileId: string) {
@@ -1772,6 +1875,21 @@ export function revokeAllProfileSessions(profileId: string) {
     new Date().toISOString(),
     profileId
   );
+}
+
+export function getActiveRecoveryCodeCount(profileId: string): number {
+  const row = db
+    .prepare(
+      'SELECT COUNT(*) as c FROM mfa_recovery_codes WHERE profile_id = ? AND used_at IS NULL AND revoked_at IS NULL'
+    )
+    .get(profileId) as { c: number } | undefined;
+  return row?.c ?? 0;
+}
+
+export function revokeAllRecoveryCodes(profileId: string): void {
+  db.prepare(
+    'UPDATE mfa_recovery_codes SET revoked_at = ? WHERE profile_id = ? AND revoked_at IS NULL AND used_at IS NULL'
+  ).run(new Date().toISOString(), profileId);
 }
 
 export function recordAuditLog(entry: {

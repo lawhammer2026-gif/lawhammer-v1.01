@@ -114,9 +114,11 @@ export function requireAuth(req: Request, res: Response, next: NextFunction) {
   }
 
   // If SUPER_ADMIN or MFA-enabled admin has MFA enabled, require MFA verification on session (except during MFA verify/change-password endpoints)
-  const isMfaOrPasswordEndpoint =
-    req.originalUrl.startsWith('/api/auth/mfa') || req.originalUrl.startsWith('/api/auth/change-password');
-  if ((role === 'SUPER_ADMIN' || role === 'ADMIN') && profile.mfa_enabled && !payload.mfaVerified && !isMfaOrPasswordEndpoint) {
+  const isMfaVerifyEndpoint =
+    req.originalUrl.startsWith('/api/auth/mfa/verify') ||
+    req.originalUrl.startsWith('/api/auth/mfa/verify-recovery-code') ||
+    req.originalUrl.startsWith('/api/auth/change-password');
+  if ((role === 'SUPER_ADMIN' || role === 'ADMIN') && profile.mfa_enabled && !payload.mfaVerified && !isMfaVerifyEndpoint) {
     return res.status(403).json({ error: 'يتطلب إتمام التحقق الثنائي (MFA).', mfaRequired: true });
   }
 

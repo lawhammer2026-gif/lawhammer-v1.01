@@ -33,8 +33,41 @@ function getSigningSecret(): string {
     : getOrCreateLocalInstanceSecret();
 }
 
-function getEncryptionKey(): Buffer {
-  return crypto.createHash('sha256').update(getSigningSecret()).digest();
+function getEncryptionKeyFromSecret(secret: string): Buffer {
+  return crypto.createHash('sha256').update(secret).digest();
+}
+
+export function getTotpWindowSteps(): number {
+  const raw = Number(process.env.TOTP_WINDOW_STEPS);
+  if (!Number.isFinite(raw)) return 1;
+  return Math.max(0, Math.min(2, Math.floor(raw)));
+}
+
+export function hasDedicatedMfaEncryptionKey(): boolean {
+  return Boolean(process.env.MFA_ENCRYPTION_KEY && process.env.MFA_ENCRYPTION_KEY.trim().length >= 16);
+}
+
+function getMfaEncryptionKeyCandidates(): Array<{ source: 'dedicated_v2' | 'previous_mfa_key' | 'session_secret' | 'previous_session_secret' | 'local_instance_key'; key: Buffer }> {
+  const candidates: Array<{ source: 'dedicated_v2' | 'previous_mfa_key' | 'session_secret' | 'previous_session_secret' | 'local_instance_key'; key: Buffer }> = [];
+  const seen = new Set<string>();
+
+  const push = (
+    source: 'dedicated_v2' | 'previous_mfa_key' | 'session_secret' | 'previous_session_secret' | 'local_instance_key',
+    secret?: string
+  ) => {
+    const trimmed = secret?.trim();
+    if (!trimmed || trimmed.length < 16) return;
+    if (seen.has(trimmed)) return;
+    seen.add(trimmed);
+    candidates.push({ source, key: getEncryptionKeyFromSecret(trimmed) });
+  };
+
+  push('dedicated_v2', process.env.MFA_ENCRYPTION_KEY);
+  push('previous_mfa_key', process.env.MFA_PREVIOUS_ENCRYPTION_KEY);
+  push('session_secret', process.env.SESSION_SECRET);
+  push('previous_session_secret', process.env.PREVIOUS_SESSION_SECRET);
+  push('local_instance_key', getOrCreateLocalInstanceSecret());
+  return candidates;
 }
 
 export function hashPassword(password: string): string {
@@ -76,29 +109,53 @@ export function validateStrongPassword(password: string): { valid: boolean; mess
   return { valid: true };
 }
 
-// AES-256-GCM encryption for TOTP secrets at rest
+// AES-256-GCM encryption for TOTP secrets at rest with dedicated key separation & v2 envelope
 export function encryptSecret(plainText: string): string {
+  const primary = hasDedicatedMfaEncryptionKey()
+    ? getEncryptionKeyFromSecret(process.env.MFA_ENCRYPTION_KEY!.trim())
+    : getEncryptionKeyFromSecret(getSigningSecret());
   const iv = crypto.randomBytes(12);
-  const cipher = crypto.createCipheriv('aes-256-gcm', getEncryptionKey(), iv);
+  const cipher = crypto.createCipheriv('aes-256-gcm', primary, iv);
   const encrypted = Buffer.concat([cipher.update(plainText, 'utf8'), cipher.final()]);
   const tag = cipher.getAuthTag();
-  return `${iv.toString('hex')}.${tag.toString('hex')}.${encrypted.toString('hex')}`;
+  const payload = `${iv.toString('hex')}.${tag.toString('hex')}.${encrypted.toString('hex')}`;
+  return hasDedicatedMfaEncryptionKey() ? `v2:${payload}` : payload;
+}
+
+export interface DecryptResult {
+  secret: string;
+  keySource: 'dedicated_v2' | 'previous_mfa_key' | 'session_secret' | 'previous_session_secret' | 'local_instance_key';
+  needsReencrypt: boolean;
+}
+
+export function decryptSecretWithMeta(payload: string): DecryptResult {
+  const isV2 = payload.startsWith('v2:');
+  const raw = isV2 ? payload.slice(3) : payload;
+  const [ivHex, tagHex, dataHex] = raw.split('.');
+  if (!ivHex || !tagHex || !dataHex) {
+    throw new Error('INVALID_ENCRYPTED_PAYLOAD');
+  }
+  const iv = Buffer.from(ivHex, 'hex');
+  const tag = Buffer.from(tagHex, 'hex');
+  const data = Buffer.from(dataHex, 'hex');
+  const dedicatedActive = hasDedicatedMfaEncryptionKey();
+
+  for (const candidate of getMfaEncryptionKeyCandidates()) {
+    try {
+      const decipher = crypto.createDecipheriv('aes-256-gcm', candidate.key, iv);
+      decipher.setAuthTag(tag);
+      const decrypted = Buffer.concat([decipher.update(data), decipher.final()]).toString('utf8');
+      const needsReencrypt = dedicatedActive && (candidate.source !== 'dedicated_v2' || !isV2);
+      return { secret: decrypted, keySource: candidate.source, needsReencrypt };
+    } catch {
+      // Try next configured rotation / legacy key candidate
+    }
+  }
+  throw new Error('MFA_KEY_MISMATCH');
 }
 
 export function decryptSecret(payload: string): string {
-  const [ivHex, tagHex, dataHex] = payload.split('.');
-  if (!ivHex || !tagHex || !dataHex) throw new Error('Invalid encrypted payload');
-  const decipher = crypto.createDecipheriv(
-    'aes-256-gcm',
-    getEncryptionKey(),
-    Buffer.from(ivHex, 'hex')
-  );
-  decipher.setAuthTag(Buffer.from(tagHex, 'hex'));
-  const decrypted = Buffer.concat([
-    decipher.update(Buffer.from(dataHex, 'hex')),
-    decipher.final(),
-  ]);
-  return decrypted.toString('utf8');
+  return decryptSecretWithMeta(payload).secret;
 }
 
 // RFC 4648 Base32 & RFC 6238 TOTP Implementation (no external native deps)
@@ -141,6 +198,10 @@ function decodeBase32(base32: string): Buffer {
   return Buffer.from(bytes);
 }
 
+export function normalizeTotpInput(token: string): string {
+  return String(token || '').replace(/[\s\-_]+/g, '');
+}
+
 export function generateTotpCode(base32Secret: string, timestampMs = Date.now(), stepSeconds = 30): string {
   const counter = Math.floor(timestampMs / 1000 / stepSeconds);
   const counterBuf = Buffer.alloc(8);
@@ -156,25 +217,130 @@ export function generateTotpCode(base32Secret: string, timestampMs = Date.now(),
   return String(codeInt % 1_000_000).padStart(6, '0');
 }
 
-export function verifyTotpCode(base32Secret: string, token: string, windowSteps = 1): boolean {
-  const normalized = token.replace(/\s+/g, '');
-  if (!/^\d{6}$/.test(normalized)) return false;
-  const now = Date.now();
+export interface TotpVerificationResult {
+  valid: boolean;
+  matchedStep: number | null;
+  driftSeconds: number | null;
+  replayed: boolean;
+  reason: 'ok' | 'invalid_format' | 'replayed' | 'mismatch';
+}
+
+export function verifyTotpCodeDetailed(
+  base32Secret: string,
+  token: string,
+  options?: { windowSteps?: number; timestampMs?: number; lastUsedStep?: number | null; stepSeconds?: number }
+): TotpVerificationResult {
+  const normalized = normalizeTotpInput(token);
+  if (!/^\d{6}$/.test(normalized)) {
+    return { valid: false, matchedStep: null, driftSeconds: null, replayed: false, reason: 'invalid_format' };
+  }
+
+  const stepSeconds = options?.stepSeconds ?? 30;
+  const windowSteps = Math.max(0, Math.min(2, options?.windowSteps ?? getTotpWindowSteps()));
+  const nowMs = options?.timestampMs ?? Date.now();
+  const currentStep = Math.floor(nowMs / 1000 / stepSeconds);
+  const lastUsedStep = typeof options?.lastUsedStep === 'number' ? options.lastUsedStep : null;
+  const candidateBuf = Buffer.from(normalized);
+
   for (let w = -windowSteps; w <= windowSteps; w++) {
-    const expected = generateTotpCode(base32Secret, now + w * 30_000);
-    const a = Buffer.from(normalized);
-    const b = Buffer.from(expected);
-    if (a.length === b.length && crypto.timingSafeEqual(a, b)) {
-      return true;
+    const step = currentStep + w;
+    const expected = generateTotpCode(base32Secret, step * stepSeconds * 1000, stepSeconds);
+    const expectedBuf = Buffer.from(expected);
+    if (candidateBuf.length === expectedBuf.length && crypto.timingSafeEqual(candidateBuf, expectedBuf)) {
+      if (lastUsedStep !== null && step <= lastUsedStep) {
+        return {
+          valid: false,
+          matchedStep: step,
+          driftSeconds: w * stepSeconds,
+          replayed: true,
+          reason: 'replayed',
+        };
+      }
+      return {
+        valid: true,
+        matchedStep: step,
+        driftSeconds: w * stepSeconds,
+        replayed: false,
+        reason: 'ok',
+      };
     }
   }
-  return false;
+
+  return { valid: false, matchedStep: null, driftSeconds: null, replayed: false, reason: 'mismatch' };
+}
+
+export function verifyTotpCode(base32Secret: string, token: string, windowSteps = getTotpWindowSteps()): boolean {
+  return verifyTotpCodeDetailed(base32Secret, token, { windowSteps }).valid;
 }
 
 export function buildOtpAuthUri(username: string, base32Secret: string): string {
   const issuer = encodeURIComponent('LAW HAMMER (ABRAZ)');
   const account = encodeURIComponent(username);
   return `otpauth://totp/${issuer}:${account}?secret=${base32Secret}&issuer=${issuer}&algorithm=SHA1&digits=6&period=30`;
+}
+
+// Single-use MFA Recovery Codes (CSPRNG, scrypt-hashed at rest)
+const RECOVERY_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+export function normalizeRecoveryCode(raw: string): string {
+  return String(raw || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+}
+
+export function generateRecoveryCodes(count = 10): string[] {
+  const codes: string[] = [];
+  for (let i = 0; i < count; i++) {
+    const bytes = crypto.randomBytes(12);
+    let raw = '';
+    for (let j = 0; j < 12; j++) {
+      raw += RECOVERY_ALPHABET[bytes[j] % RECOVERY_ALPHABET.length];
+    }
+    codes.push(`${raw.slice(0, 4)}-${raw.slice(4, 8)}-${raw.slice(8, 12)}`);
+  }
+  return codes;
+}
+
+export function hashRecoveryCode(code: string): { salt: string; hash: string } {
+  const normalized = normalizeRecoveryCode(code);
+  const salt = crypto.randomBytes(16).toString('hex');
+  const hash = crypto.scryptSync(normalized, salt, 32, { N: 16384, r: 8, p: 1 }).toString('hex');
+  return { salt, hash };
+}
+
+export function verifyRecoveryCodeHash(code: string, salt: string, storedHashHex: string): boolean {
+  const normalized = normalizeRecoveryCode(code);
+  if (normalized.length !== 12 || !salt || !storedHashHex) return false;
+  const derived = crypto.scryptSync(normalized, salt, 32, { N: 16384, r: 8, p: 1 });
+  const expected = Buffer.from(storedHashHex, 'hex');
+  if (derived.length !== expected.length) return false;
+  return crypto.timingSafeEqual(derived, expected);
+}
+
+export function hashOpaqueToken(rawToken: string): string {
+  return crypto.createHash('sha256').update(rawToken).digest('hex');
+}
+
+export function generateOpaqueToken(bytes = 32): string {
+  return crypto.randomBytes(bytes).toString('base64url');
+}
+
+export function parseDeviceLabel(userAgent: string): string {
+  const ua = userAgent || '';
+  let os = 'Device';
+  if (/iPhone/i.test(ua)) os = 'iPhone';
+  else if (/iPad/i.test(ua)) os = 'iPad';
+  else if (/Android/i.test(ua)) os = 'Android';
+  else if (/Windows/i.test(ua)) os = 'Windows';
+  else if (/Mac OS X|Macintosh/i.test(ua)) os = 'macOS';
+  else if (/Linux/i.test(ua)) os = 'Linux';
+
+  let browser = 'Browser';
+  if (/Edg\//i.test(ua)) browser = 'Edge';
+  else if (/Chrome\//i.test(ua)) browser = 'Chrome';
+  else if (/Firefox\//i.test(ua)) browser = 'Firefox';
+  else if (/Safari\//i.test(ua) && !/Chrome/i.test(ua)) browser = 'Safari';
+  else if (/curl/i.test(ua)) browser = 'CLI';
+
+  return `${browser} · ${os}`;
 }
 
 // Signed Session Tokens (HMAC-SHA256)

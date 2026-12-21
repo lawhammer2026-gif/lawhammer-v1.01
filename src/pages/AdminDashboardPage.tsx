@@ -84,6 +84,9 @@ import type {
 const AdminSeoManager = lazy(() =>
   import('../components/AdminSeoManager').then((m) => ({ default: m.AdminSeoManager }))
 );
+const AdminSecurityManager = lazy(() =>
+  import('../components/AdminSecurityManager').then((m) => ({ default: m.AdminSecurityManager }))
+);
 
 type AdminTab =
   | 'overview'
@@ -100,6 +103,7 @@ type AdminTab =
   | 'glossary'
   | 'seo'
   | 'users'
+  | 'security'
   | 'audit';
 
 export const AdminDashboardPage: React.FC = () => {
@@ -638,6 +642,7 @@ export const AdminDashboardPage: React.FC = () => {
     { id: 'glossary', label: 'القاموس القانوني (AR/EN)', labelEn: 'Legal Terminology Glossary', icon: BookMarked },
     { id: 'seo', label: 'إعدادات SEO', labelEn: 'SEO Settings', icon: Search, superOrDirector: true },
     { id: 'users', label: 'المستخدمون والصلاحيات', labelEn: 'Users & RBAC', icon: UserCheck, superOrDirector: true },
+    { id: 'security', label: 'الأمان والمصادقة', labelEn: 'Security & Authentication', icon: ShieldAlert, superOrDirector: true },
     { id: 'audit', label: 'سجل التدقيق الأمني', labelEn: 'Security Audit Log', icon: ShieldAlert, superOrDirector: true },
   ];
 
@@ -2373,6 +2378,26 @@ export const AdminDashboardPage: React.FC = () => {
                 isEn={isEn}
                 onSaved={refreshSiteData}
                 notify={notify}
+              />
+            </Suspense>
+          )}
+
+          {/* TAB: SECURITY & AUTHENTICATION (Authenticated Owner / SUPER_ADMIN) */}
+          {activeTab === 'security' && authToken && ['SUPER_ADMIN', 'DIRECTOR'].includes(authUser.role) && (
+            <Suspense
+              fallback={
+                <div className="rounded-xl border border-white/10 bg-[#161920] p-8 text-center text-sm text-[#E8E6E1]/70">
+                  {isEn ? 'Loading Security & Authentication...' : 'جاري تحميل الأمان والمصادقة...'}
+                </div>
+              }
+            >
+              <AdminSecurityManager
+                authToken={authToken}
+                isEn={isEn}
+                notify={notify}
+                onSessionRevoked={() => {
+                  void logout();
+                }}
               />
             </Suspense>
           )}

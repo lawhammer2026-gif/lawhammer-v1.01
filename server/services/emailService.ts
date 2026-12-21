@@ -344,3 +344,78 @@ export async function dispatchLegalRequestEmails(payload: LegalRequestEmailPaylo
 
   return { firmEmailTarget, firmDeliveryStatus, clientDeliveryStatus };
 }
+
+export async function dispatchSecurityAlertEmail(params: {
+  recipientEmail?: string | null;
+  username: string;
+  eventTitleAr: string;
+  eventSummaryAr: string;
+  ipAddress?: string;
+  occurredAt: string;
+}): Promise<'sent' | 'logged_pending_smtp' | 'failed'> {
+  const target =
+    params.recipientEmail && params.recipientEmail.includes('@')
+      ? params.recipientEmail.trim()
+      : getOfficialFirmEmail();
+  const fromEmail = process.env.SMTP_FROM?.trim() || process.env.SMTP_USER?.trim() || 'info@lawhammer.legal';
+  const subject = `[تنبيه أمني - مطرقة القانون] ${params.eventTitleAr}`;
+  const html = `
+    <div dir="rtl" style="font-family:Tahoma,Arial,sans-serif;background:#0E1015;padding:24px;color:#F7F5F0;">
+      <div style="max-width:600px;margin:0 auto;background:#161920;border:1px solid #B89A62;border-radius:12px;overflow:hidden;">
+        <div style="background:#111318;padding:18px 24px;border-bottom:1px solid #B89A62;">
+          <div style="color:#B89A62;font-size:12px;font-weight:bold;">LAW HAMMER · إشعار أمان الحساب</div>
+          <h2 style="margin:6px 0 0;font-size:18px;color:#F7F5F0;">${escapeHtml(params.eventTitleAr)}</h2>
+        </div>
+        <div style="padding:22px 24px;font-size:14px;line-height:1.8;color:#E8E6E1;">
+          <p><strong>الحساب:</strong> ${escapeHtml(params.username)}</p>
+          <p>${escapeHtml(params.eventSummaryAr)}</p>
+          <p style="font-size:12px;color:#B89A62;">التوقيت (UTC): ${escapeHtml(params.occurredAt)}<br/>عنوان IP: ${escapeHtml(params.ipAddress || 'غير معروف')}</p>
+          <p style="font-size:12px;color:#FCA5A5;margin-top:16px;">إذا لم تكن أنت من نفّذ هذا الإجراء، يرجى مراجعة سجل التدقيق الأمني فوراً وإبطال جميع الجلسات النشطة.</p>
+        </div>
+      </div>
+    </div>
+  `;
+
+  const transporter = createTransporter();
+  if (!transporter) {
+    logEmailDelivery({
+      relatedEntityType: 'security_alert',
+      relatedEntityId: params.username,
+      recipientEmail: target,
+      subject,
+      status: 'logged_pending_smtp',
+      errorMessage: 'SMTP credentials not configured in environment yet',
+    });
+    return 'logged_pending_smtp';
+  }
+
+  try {
+    const info = await transporter.sendMail({
+      from: `"LAW HAMMER Security" <${fromEmail}>`,
+      to: target,
+      subject,
+      html,
+      text: `${params.eventTitleAr}\nAccount: ${params.username}\n${params.eventSummaryAr}\nUTC: ${params.occurredAt}\nIP: ${params.ipAddress || 'unknown'}`,
+    });
+    logEmailDelivery({
+      relatedEntityType: 'security_alert',
+      relatedEntityId: params.username,
+      recipientEmail: target,
+      subject,
+      status: 'sent',
+      messageId: info.messageId,
+    });
+    return 'sent';
+  } catch (err: any) {
+    logEmailDelivery({
+      relatedEntityType: 'security_alert',
+      relatedEntityId: params.username,
+      recipientEmail: target,
+      subject,
+      status: 'failed',
+      errorMessage: String(err?.message || 'SMTP error'),
+    });
+    return 'failed';
+  }
+}
+

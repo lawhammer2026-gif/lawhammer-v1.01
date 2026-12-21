@@ -54,6 +54,7 @@ export interface ManagedPageSeoConfig {
   keywordsEn?: string;
   changefreq: 'weekly' | 'monthly';
   priority: string;
+  includeInSitemap?: boolean;
 }
 
 export const SEO_MANAGED_PAGES: readonly ManagedPageSeoConfig[] = [
@@ -242,6 +243,7 @@ export const SEO_MANAGED_PAGES: readonly ManagedPageSeoConfig[] = [
       'Official online form to submit legal consultation and service requests directly to Law Hammer Legal in Baghdad.',
     changefreq: 'monthly',
     priority: '0.6',
+    includeInSitemap: false,
   },
   {
     path: '/contact',

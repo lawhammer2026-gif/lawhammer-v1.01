@@ -25,6 +25,16 @@ test('SEO defaults contain zero Kurdistan exclusion text', () => {
   assert.equal(/كوردستان|كردستان|باستثناء|Kurdistan/i.test(combined), false);
 });
 
+test('SEO_MANAGED_PAGES has unique paths and excludes alias /request from sitemap', () => {
+  const paths = SEO_MANAGED_PAGES.map((p) => p.path);
+  assert.equal(new Set(paths).size, paths.length);
+  const requestPage = SEO_MANAGED_PAGES.find((p) => p.path === '/request');
+  assert.equal(requestPage?.includeInSitemap, false);
+  const sitemapPaths = SEO_MANAGED_PAGES.filter((p) => p.includeInSitemap !== false).map((p) => p.path);
+  assert.equal(sitemapPaths.includes('/request'), false);
+  assert.equal(sitemapPaths.includes('/book'), true);
+});
+
 test('resolvePageSeo produces unique AR/EN titles, canonicals, and hreflang alternates', () => {
   const arHome = resolvePageSeo({ rawPath: '/ar', siteUrl: 'https://lawhammer.legal' });
   const enHome = resolvePageSeo({ rawPath: '/en', siteUrl: 'https://lawhammer.legal' });

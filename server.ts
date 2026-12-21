@@ -110,18 +110,29 @@ async function startServer() {
     }
   }
 
-  // Bilingual Dynamic XML Sitemap with hreflang alternates, lastmod, and noindex awareness
+  // Bilingual Dynamic XML Sitemap with hreflang alternates, real lastmod, and noindex awareness
   app.get('/sitemap.xml', (req, res) => {
-    const baseUrl = getEffectiveSiteUrl(req.protocol, req.get('host'));
-    res.setHeader('Content-Type', 'application/xml; charset=utf-8');
-    res.setHeader('Cache-Control', 'public, max-age=3600');
-    res.send(generateSitemapXml(baseUrl));
+    try {
+      const baseUrl = getEffectiveSiteUrl(req.protocol, req.get('host'));
+      const xml = generateSitemapXml(baseUrl);
+      res.status(200);
+      res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Cache-Control', 'public, max-age=3600');
+      res.send(xml);
+    } catch {
+      res.status(500);
+      res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+      res.send('<?xml version="1.0" encoding="UTF-8"?><error>Unable to generate sitemap</error>');
+    }
   });
 
   // Dynamic robots.txt synchronized with APP_URL and private portal disallow rules
   app.get('/robots.txt', (req, res) => {
     const baseUrl = getEffectiveSiteUrl(req.protocol, req.get('host'));
+    res.status(200);
     res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Cache-Control', 'public, max-age=3600');
     res.send(generateRobotsTxt(baseUrl));
   });

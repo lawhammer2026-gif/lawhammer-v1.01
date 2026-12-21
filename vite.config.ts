@@ -50,8 +50,25 @@ export default defineConfig(() => {
         workbox: {
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
           navigateFallback: '/index.html',
-          // Never intercept API, uploads, admin, or team portal routes in offline fallback
-          navigateFallbackDenylist: [/^\/api\//, /^\/uploads\//, /^\/admin/, /^\/team-portal/],
+          // Never intercept API, uploads, SEO files, admin, team portal, login, or tracking routes in offline fallback
+          navigateFallbackDenylist: [
+            /^\/api\//,
+            /^\/uploads\//,
+            /^\/sitemap\.xml$/i,
+            /^\/robots\.txt$/i,
+            /^\/admin/,
+            /^\/ar\/admin/,
+            /^\/en\/admin/,
+            /^\/team-portal/,
+            /^\/ar\/team-portal/,
+            /^\/en\/team-portal/,
+            /^\/team-login/,
+            /^\/ar\/team-login/,
+            /^\/en\/team-login/,
+            /^\/track/,
+            /^\/ar\/track/,
+            /^\/en\/track/,
+          ],
           runtimeCaching: [
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,

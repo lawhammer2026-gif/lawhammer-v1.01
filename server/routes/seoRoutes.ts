@@ -113,10 +113,14 @@ function formatLastmod(iso?: string): string | null {
 }
 
 export function generateSitemapXml(baseUrl: string): string {
-  const siteUrl = normalizeSiteUrl(baseUrl);
+  const normalized = normalizeSiteUrl(baseUrl);
+  const siteUrl = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(normalized)
+    ? normalized
+    : normalized.replace(/^http:\/\//i, 'https://');
   const { seoSettings, services, team, seoUpdatedAt } = loadSeoDataFromDb();
   const overrides = seoSettings.pageOverrides || {};
   const entries: string[] = [];
+  const seenUrls = new Set<string>();
 
   const appendBilingualEntry = (
     relPath: string,
@@ -125,9 +129,9 @@ export function generateSitemapXml(baseUrl: string): string {
     priority: string,
     lastmod?: string | null
   ) => {
-    const suffix = relPath === '/' ? '' : relPath;
-    const arUrl = `${siteUrl}/ar${suffix}`;
-    const enUrl = `${siteUrl}/en${suffix}`;
+    const cleanRel = relPath === '/' ? '' : relPath.replace(/\/+$/, '');
+    const arUrl = `${siteUrl}/ar${cleanRel}`;
+    const enUrl = `${siteUrl}/en${cleanRel}`;
     const alternates = [
       `    <xhtml:link rel="alternate" hreflang="ar" href="${escapeXml(arUrl)}" />`,
       ...(includeEn ? [`    <xhtml:link rel="alternate" hreflang="en" href="${escapeXml(enUrl)}" />`] : []),
@@ -135,10 +139,14 @@ export function generateSitemapXml(baseUrl: string): string {
     ].join('\n');
     const lastmodTag = lastmod ? `\n    <lastmod>${escapeXml(lastmod)}</lastmod>` : '';
 
-    entries.push(
-      `  <url>\n    <loc>${escapeXml(arUrl)}</loc>${lastmodTag}\n${alternates}\n    <changefreq>${changefreq}</changefreq>\n    <priority>${priority}</priority>\n  </url>`
-    );
-    if (includeEn) {
+    if (!seenUrls.has(arUrl)) {
+      seenUrls.add(arUrl);
+      entries.push(
+        `  <url>\n    <loc>${escapeXml(arUrl)}</loc>${lastmodTag}\n${alternates}\n    <changefreq>${changefreq}</changefreq>\n    <priority>${priority}</priority>\n  </url>`
+      );
+    }
+    if (includeEn && !seenUrls.has(enUrl)) {
+      seenUrls.add(enUrl);
       entries.push(
         `  <url>\n    <loc>${escapeXml(enUrl)}</loc>${lastmodTag}\n${alternates}\n    <changefreq>${changefreq}</changefreq>\n    <priority>${priority}</priority>\n  </url>`
       );
@@ -146,19 +154,34 @@ export function generateSitemapXml(baseUrl: string): string {
   };
 
   for (const page of SEO_MANAGED_PAGES) {
+    if (page.includeInSitemap === false) continue;
     if (overrides[page.path]?.noindex) continue;
     appendBilingualEntry(page.path, true, page.changefreq, page.priority, formatLastmod(seoUpdatedAt));
   }
 
   if (!overrides['/services']?.noindex) {
     for (const s of services) {
-      appendBilingualEntry(`/services/${s.slug}`, s.en_published === 1, 'weekly', '0.8', formatLastmod(s.updated_at));
+      if (!s.slug) continue;
+      appendBilingualEntry(
+        `/services/${encodeURIComponent(s.slug)}`,
+        s.en_published === 1,
+        'weekly',
+        '0.8',
+        formatLastmod(s.updated_at)
+      );
     }
   }
 
   if (!overrides['/team']?.noindex) {
     for (const m of team) {
-      appendBilingualEntry(`/team/${m.slug}`, m.en_published === 1, 'monthly', '0.7', formatLastmod(m.updated_at));
+      if (!m.slug) continue;
+      appendBilingualEntry(
+        `/team/${encodeURIComponent(m.slug)}`,
+        m.en_published === 1,
+        'monthly',
+        '0.7',
+        formatLastmod(m.updated_at)
+      );
     }
   }
 
@@ -166,7 +189,10 @@ export function generateSitemapXml(baseUrl: string): string {
 }
 
 export function generateRobotsTxt(baseUrl: string): string {
-  const siteUrl = normalizeSiteUrl(baseUrl);
+  const normalized = normalizeSiteUrl(baseUrl);
+  const siteUrl = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(normalized)
+    ? normalized
+    : normalized.replace(/^http:\/\//i, 'https://');
   return [
     'User-agent: *',
     'Allow: /',
